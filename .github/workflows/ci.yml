@@ -51,8 +51,78 @@ jobs:
             --extra-index-url https://download.pytorch.org/whl/cpu \
             -r requirements-dev.txt
 
+      - name: Check dependency consistency
+        run: python -m pip check
+
       - name: Lint and test
         run: make check
 
       - name: Verify committed artifacts against the registry
         run: make verify-artifacts
+
+      - name: Stage and import-check the Hugging Face package
+        run: python scripts/package_huggingface_space.py --output "$RUNNER_TEMP/hf-space"
+
+  container:
+    name: Docker build and 512 MB startup
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out with Git LFS content
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+
+      - name: Build the image
+        run: docker build -t graph-fraud-api:ci .
+
+      - name: Start the container under a 512 MB cap
+        run: |
+          docker run -d --name api \
+            --memory=512m --memory-swap=512m \
+            -p 8000:8000 graph-fraud-api:ci
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/ready >/dev/null 2>&1; then
+              echo "ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::API never became ready under a 512 MB limit"
+          docker logs api
+          exit 1
+
+      - name: Serve a real prediction
+        run: |
+          response=$(curl -fsS -X POST http://localhost:8000/predict \
+            -H 'Content-Type: application/json' \
+            -d '{"transaction_id": 2987000}')
+          echo "$response"
+          echo "$response" | grep -q '"prediction"'
+
+      - name: Assert startup memory stayed under 400 MB
+        run: |
+          used=$(docker stats --no-stream --format '{{.MemUsage}}' api \
+            | cut -d/ -f1 | tr -d ' ')
+          echo "container memory: $used"
+          python - "$used" <<'PY'
+          import re
+          import sys
+
+          raw = sys.argv[1]
+          match = re.fullmatch(r"([\d.]+)([KMG]i?B)", raw)
+          if not match:
+              raise SystemExit(f"unparsable MemUsage: {raw!r}")
+          value, unit = float(match.group(1)), match.group(2)
+          megabytes = value * {"KiB": 1 / 1024, "MiB": 1, "GiB": 1024,
+                               "KB": 1 / 1000, "MB": 1, "GB": 1000}[unit]
+          print(f"memory: {megabytes:.1f} MB")
+          if megabytes >= 400:
+              raise SystemExit(f"::error::startup memory {megabytes:.1f} MB exceeds the 400 MB budget")
+          PY
+
+      - name: Stop the container
+        if: always()
+        run: docker rm -f api || true

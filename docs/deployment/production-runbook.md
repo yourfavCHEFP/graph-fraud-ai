@@ -178,3 +178,28 @@ streamlit run deployment/streamlit/app.py
 Set `API_URL` (must include the `/predict` path, e.g.
 `https://your-service.onrender.com/predict`) when pointing at a remote
 API rather than running one locally.
+
+## Dependency locks
+
+`locks/` holds the fully resolved dependency sets, generated with
+`uv pip compile` from each requirement surface: `core`, `api`, `huggingface`,
+`streamlit` and `dev`. They pin the transitive packages that the requirement
+files leave to the resolver, which is what makes an install reproducible.
+Regenerate the one you changed:
+
+```bash
+uv pip compile requirements-api.txt --python-version 3.11 > locks/api.lock
+```
+
+CI installs the dev set and runs `pip check` on every pull request, so an
+inconsistent pin fails there rather than at deploy time.
+
+## Memory budget
+
+Measured on the image built from this Dockerfile, run with `--memory=512m`: the
+container reaches `/ready` and answers a real `/predict` call at **185 MiB** as
+reported by `docker stats`, against a 400 MB budget.
+
+The CI `container` job repeats this on every pull request -- build, run under
+the same hard cap, exercise `/ready` and `/predict`, then fail if memory reaches
+400 MB. A startup regression shows up there rather than in production.
