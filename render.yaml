@@ -5,6 +5,12 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /ready
 
+    # WARNING: one full-graph forward pass peaks at ~2.4 GB RSS on the
+    # committed artifacts, so a 512 MB free instance is killed before
+    # /ready can pass. This service needs >= 3 GB RAM, and the Docker
+    # build must fetch the Git LFS graph (the Dockerfile does not yet
+    # run `git lfs pull`).
+
     envVars:
       - key: APP_ENV
         value: production
@@ -30,7 +36,7 @@ services:
       # No FRAUD_THRESHOLD_OVERRIDE set: the checkpoint's own
       # validation_threshold is authoritative (see src/inference/predictor.py).
       # Previously this had DEFAULT_FRAUD_THRESHOLD=0.5, which silently
-      # overrode the checkpoint's real tuned threshold (0.26) -- meaning
+      # overrode the checkpoint's real tuned threshold (0.198) -- meaning
       # production was NOT using the threshold the evaluated metrics were
       # computed at. Only set FRAUD_THRESHOLD_OVERRIDE here if you have a
       # deliberate, documented operational reason to deviate from the

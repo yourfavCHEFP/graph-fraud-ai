@@ -28,18 +28,18 @@ Streamlit Space, not a legacy placeholder.
 This folder's `app.py`/`requirements.txt`/`README.md` are hand-maintained
 here, but the `src/` code the app imports is NOT duplicated by hand
 (that used to be the case and had already drifted from real fixes made
-to the authoritative package -- see mentor review item 29). Instead,
-`.github/workflows/sync-to-hf-space.yml` assembles a fresh, self-contained
-package from the authoritative `src/` on every relevant push and pushes
-*that* to this Space's actual git repo on Hugging Face -- see
-`scripts/package_huggingface_space.py`.
+to the authoritative package -- see mentor review item 29). Run
+`scripts/package_huggingface_space.py` to assemble a fresh,
+self-contained package from the authoritative `src/`, then push the
+result to this Space's git repo on Hugging Face. There is no CI workflow
+doing this automatically yet.
 
 ## Model + graph artifacts
 
 The model checkpoint and graph file are large binaries, tracked with Git
-LFS **in this Space's own git repo on Hugging Face** (not synced by the
-GitHub Action above -- those only push code, since large binaries
-shouldn't be re-uploaded on every code change):
+LFS **in this Space's own git repo on Hugging Face** (they are not part
+of the code package above, since large binaries shouldn't be re-uploaded
+on every code change):
 
 ```bash
 git lfs install

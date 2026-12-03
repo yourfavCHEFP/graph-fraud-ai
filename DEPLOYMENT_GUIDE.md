@@ -17,6 +17,13 @@ ALLOW_ORIGINS=*
 
 5. Deploy.
 
+> **Before you deploy.** Two current blockers on Render's free tier: the
+> service peaks at ~2.4 GB RSS during its one-time full-graph forward
+> pass (use an instance with at least 3 GB of RAM), and the graph
+> artifact is Git LFS-tracked while the Dockerfile does not run
+> `git lfs pull` (the API will fail at startup on a pointer file).
+> See `docs/deployment/production-runbook.md`.
+
 Test:
 curl -X POST https://YOUR-URL.onrender.com/predict \
 -H "Content-Type: application/json" \
@@ -34,7 +41,7 @@ https://YOUR-RENDER-URL.onrender.com/predict
 Install:
 pip install -r deployment/streamlit/requirements.txt
 
-Note: the checkpoint's own tuned `validation_threshold` (currently 0.26)
+Note: the checkpoint's own tuned `validation_threshold` (currently 0.198)
 governs predictions by default -- do not set `FRAUD_THRESHOLD_OVERRIDE`
 on the Render side unless you deliberately want production to use a
 different threshold than the one the evaluated metrics were computed at.

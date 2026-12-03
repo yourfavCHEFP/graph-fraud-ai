@@ -39,7 +39,7 @@ Successful response (200):
   "transaction_id": 12345,
   "prediction": "fraud",
   "fraud_probability": 0.8734,
-  "threshold": 0.26,
+  "threshold": 0.198,
   "model": "GraphSAGE",
   "explanation": {
     "risk_level": "high",

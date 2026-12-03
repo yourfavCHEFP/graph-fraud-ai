@@ -5,7 +5,6 @@ A production-oriented graph neural network fraud detection system built on the I
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-Deep%20Learning-orange)
 ![PyG](https://img.shields.io/badge/PyTorch%20Geometric-GNN-purple)
-![REBOUND](https://img.shields.io/badge/REBOUND-N--Body%20Simulation-green)
 ![Tests](https://img.shields.io/badge/tests-pytest-red)
 ![Status](https://img.shields.io/badge/status-complete-brightgreen)
 
@@ -36,7 +35,7 @@ Streamlit / hosted demo
 
 - Architecture: GraphSAGE
 - Registry: `models/registry/model_registry.json`
-- Checkpoint: `models/graphsage_improved.pt`
+- Checkpoint: `models/production/graphsage_improved.pt`
 - Feature pipeline: Phase 10.9
 - Feature count: 16
 
@@ -58,7 +57,7 @@ These metrics are the recorded benchmark results in the repository registry; the
 ## Prediction threshold policy
 
 The deployed model uses the checkpoint's own tuned `validation_threshold`
-by default (currently 0.26, not the conventional 0.5). An operator can
+by default (currently 0.198, not the conventional 0.5). An operator can
 override this via the `FRAUD_THRESHOLD_OVERRIDE` environment variable,
 but doing so means production predictions will differ from the
 threshold the evaluated metrics above were computed at -- leave it unset
@@ -99,11 +98,13 @@ Prediction request:
 The **primary, currently-recommended live demo is Streamlit Community
 Cloud** (`deployment/streamlit/`). A Hugging Face Space
 (`deployment/huggingface/`) also runs the same model in-process. The
-FastAPI + Render deployment (`deployment/fastapi/`) exists and is
-maintained, but treat it as the production-architecture reference
-implementation rather than the guaranteed-always-up public link --
-Render's free tier is memory-constrained for this model's full-graph
-startup cost (see `docs/deployment/production-runbook.md`).
+FastAPI + Render deployment (`deployment/fastapi/`) is kept as the
+production-architecture reference implementation, but it is **not
+deployable on Render's free tier**: the one-time full-graph forward pass
+peaks at roughly 2.4 GB RSS, far above the 512 MB free instance (see
+`docs/deployment/production-runbook.md`). It needs an instance with at
+least 3 GB of RAM, and the Docker build must fetch the Git LFS graph
+artifact.
 
 ```bash
 streamlit run deployment/streamlit/app.py
@@ -119,20 +120,26 @@ docker compose up --build
 
 ## Deployment prerequisites
 
-The champion checkpoint and graph artifact are committed to this
-repository **via Git LFS** (not excluded -- see `.gitattributes`).
-A plain `git clone` without Git LFS support installed will check out
-small text pointer files instead of the real binaries; verify with:
+The graph artifact (`data/graph/fraud_graph_ready.pt`) is committed to
+this repository **via Git LFS** (not excluded -- see `.gitattributes`).
+The model checkpoint (`models/production/graphsage_improved.pt`, ~47 KB)
+is a normal Git blob, not LFS. A plain `git clone` without Git LFS
+support installed will check out a small text pointer file in place of
+the graph; verify with:
 
 ```bash
 head -c 100 models/production/graphsage_improved.pt
 head -c 100 data/graph/fraud_graph_ready.pt
 ```
 
-If either prints `version https://git-lfs.github.com/spec/v1...` instead
-of binary content, Git LFS did not actually fetch the real file in that
-environment -- the API will fail loudly at startup in that case (see
-`src/inference/predictor.py`'s LFS pointer check), not silently.
+If the graph file prints `version https://git-lfs.github.com/spec/v1...`
+instead of binary content, Git LFS did not actually fetch the real file
+in that environment -- the API will fail loudly at startup in that case
+(see `src/inference/predictor.py`'s LFS pointer check), not silently.
+
+Recorded SHA-256 values for the graph, checkpoint, and feature table are
+in `models/registry/model_registry.json` under `artifact_hashes`; check
+them with `shasum -a 256`.
 
 Run the source-level audit with:
 

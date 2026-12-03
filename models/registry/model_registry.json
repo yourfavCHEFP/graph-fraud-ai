@@ -34,6 +34,8 @@
     "hub_entity_count"
   ],
   "split_strategy": "chronological-transactiondt-70-15-15",
+  "decision_threshold": 0.198,
+  "decision_threshold_source": "checkpoint.validation_threshold",
   "validation_metrics": {
     "roc_auc": 0.7008,
     "pr_auc": 0.07938165510088599,
@@ -54,6 +56,11 @@
       "tp": 1479
     },
     "test_transaction_count": 88581
+  },
+  "artifact_hashes": {
+    "checkpoint": "sha256:36035f577e85eda3922e5509405dece821752620f5a7286749e0c5fd6ccd10f9",
+    "graph": "sha256:3bcc850cdbc57424a2a0ff90d96ff4d1c16eb14568684cdb8edde6d95b456a03",
+    "node_features": "sha256:b6a083a01bc91ed980e6f770bbb543e5027f3be8ecb64cd46f9c536456903bd3"
   },
   "deployment_ready": true,
   "deployment_note": "Retrained against the corrected feature pipeline (item-1 column-alignment fix) AND a genuine chronological train/val/test split by real TransactionDT (item-4 fix) -- both prior known limitations are resolved in this checkpoint. Split boundaries: train DT 86400-10437996, val DT 10438003-13151840, test DT 13151880-15811131 (strictly increasing, zero overlap, verified by prepare_gnn_dataset.py create_masks() assertions at build time)."
