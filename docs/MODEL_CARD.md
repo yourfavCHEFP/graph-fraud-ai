@@ -14,10 +14,14 @@ that is stated instead of filled in.
 | Decision threshold | **0.198**, read from the checkpoint's `validation_threshold` |
 | Training | seed 42, lr 5e-4, weight decay 5e-4, fraud class weight 5.0, best epoch 99 |
 
-There is exactly one served model. GCN and GAT were explored earlier and are
-**superseded** — see `reports/results/model_selection_report.md`, which carries
-a banner saying so. Their numbers there were produced by the pre-fix pipeline
-and do not describe the current artifact.
+There is exactly one served model. GCN and GAT were explored earlier; both
+were rerun on the current pipeline (`make benchmark`, 2026-12-04) under the
+same training recipe and both are clearly worse on test — GAT 0.0546 PR-AUC and
+GCN 0.0411 against GraphSAGE's 0.0929, with neither improving on its first
+epoch. That rerun also reproduced this card's GraphSAGE numbers exactly, so the
+comparison is in the same measurement space; the caveat is that no
+per-architecture tuning was attempted. Details:
+[`reports/results/model_selection_report.md`](../reports/results/model_selection_report.md).
 
 ## Data
 
