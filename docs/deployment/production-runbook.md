@@ -47,6 +47,18 @@ Rebuilding requires inputs that are **not** in a fresh clone:
 feature table itself additionally requires the raw IEEE-CIS CSVs and is not
 scripted yet.
 
+The raw CSVs are consumed by the preprocessing step, which merges and cleans
+them per `configs/data_config.yaml` and writes
+`data/processed/train_processed.parquet`:
+
+```bash
+make preprocess-data
+```
+
+That output is an input to the feature-table build, not the same artifact:
+nothing in the repo currently produces `train_graph_features.parquet` from it,
+so that derivation remains manual.
+
 ## Retraining
 
 `src/models/train_graphsage_improved.py` is the only supported training
