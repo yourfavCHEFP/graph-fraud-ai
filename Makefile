@@ -1,6 +1,6 @@
 .PHONY: format lint test check build-graph verify-artifacts precompute-probabilities
 
-QUALITY_PATHS = src/config.py src/inference src/training src/features/graph_features.py deployment tests scripts/check_deployment.py scripts/verify_artifacts.py scripts/build_graph.py scripts/precompute_probabilities.py
+QUALITY_PATHS = src deployment tests scripts
 
 format:
 	ruff format $(QUALITY_PATHS)

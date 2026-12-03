@@ -35,7 +35,6 @@ def load_config(
         path,
         "r",
     ) as file:
-
         return yaml.safe_load(file)
 
 
@@ -79,7 +78,6 @@ def load_ieee_dataset(
     # --------------------------------------------------------
 
     if not os.path.isabs(config_path):
-
         config_path = os.path.join(
             project_root,
             config_path,
@@ -147,10 +145,10 @@ def load_ieee_dataset(
     merge_key = config["merge"]["transaction_key"]
 
     if merge_key not in transaction_df.columns:
-        raise KeyError(f"Merge key '{merge_key}' " "not found in transaction dataset.")
+        raise KeyError(f"Merge key '{merge_key}' not found in transaction dataset.")
 
     if merge_key not in identity_df.columns:
-        raise KeyError(f"Merge key '{merge_key}' " "not found in identity dataset.")
+        raise KeyError(f"Merge key '{merge_key}' not found in identity dataset.")
 
     print("\nMerging datasets...")
 
@@ -173,7 +171,6 @@ def load_ieee_dataset(
 
 
 if __name__ == "__main__":
-
     df = load_ieee_dataset()
 
     print("\nDataset preview:")

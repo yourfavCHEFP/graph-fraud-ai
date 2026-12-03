@@ -30,7 +30,6 @@ def build_features(input_path, output_path):
 
 
 if __name__ == "__main__":
-
     build_features(
         "data/processed/train_processed.parquet",
         "data/processed/train_features.parquet",

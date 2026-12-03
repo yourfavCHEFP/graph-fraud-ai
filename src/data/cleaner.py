@@ -81,9 +81,7 @@ def fill_missing_values(
 
     numeric_columns = df.select_dtypes(include=[np.number]).columns
 
-    categorical_columns = df.select_dtypes(
-        include=["object", "category", "string"]
-    ).columns
+    categorical_columns = df.select_dtypes(include=["object", "category", "string"]).columns
 
     for column in numeric_columns:
         if df[column].isna().any():
@@ -174,7 +172,7 @@ def clean_dataset(
     df = optimize_memory(df)
 
     print(f"Final cleaned shape: {df.shape}")
-    print(f"Remaining missing values: " f"{df.isna().sum().sum():,}")
+    print(f"Remaining missing values: {df.isna().sum().sum():,}")
 
     print("===================================\n")
 

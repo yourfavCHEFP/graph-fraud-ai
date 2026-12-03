@@ -25,7 +25,6 @@ def create_card_features(df: pd.DataFrame) -> pd.DataFrame:
     card_key = "card1"
 
     if card_key in df.columns:
-
         card_stats = (
             df.groupby(card_key, observed=False)
             .agg(
@@ -54,9 +53,7 @@ def create_email_features(df: pd.DataFrame) -> pd.DataFrame:
     ]
 
     for email_col in email_columns:
-
         if email_col in df.columns:
-
             email_stats = (
                 df.groupby(email_col, observed=False)
                 .agg(
@@ -79,7 +76,6 @@ def create_device_features(df: pd.DataFrame) -> pd.DataFrame:
     print("Creating device behaviour features...")
 
     if "DeviceInfo" in df.columns:
-
         device_stats = (
             df.groupby("DeviceInfo", observed=False)
             .agg(device_transaction_count=("TransactionID", "count"))
