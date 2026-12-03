@@ -47,6 +47,29 @@ Rebuilding requires inputs that are **not** in a fresh clone:
 feature table itself additionally requires the raw IEEE-CIS CSVs and is not
 scripted yet.
 
+## Retraining
+
+`src/models/train_graphsage_improved.py` is the only supported training
+entrypoint. It reads the committed `data/graph/fraud_graph_ready.pt` and
+overwrites `models/production/graphsage_improved.pt` in place:
+
+```bash
+python src/models/train_graphsage_improved.py
+```
+
+Fixed hyperparameters (module constants, no CLI flags): seed `42`, at most
+`100` epochs with early stopping patience `15`, hidden dim `64`, dropout `0.4`,
+encoder layers `2`, fraud class weight `5.0`, chronological split with
+`0.10` validation and `0.10` test.
+
+The checkpoint it writes carries `feature_names`, `feature_pipeline_version`,
+`split_strategy`, normalization mean/std, and `validation_threshold` -- the
+same contract `make verify-artifacts` and the serving health check enforce. If
+the feature pipeline changed, re-run `make build-graph` before retraining, then
+`make verify-artifacts` afterwards; the committed hash in
+`models/registry/model_registry.json` must be updated in the same commit as the
+new checkpoint or the gate will fail.
+
 ## Local API
 
 ```bash
