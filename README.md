@@ -200,3 +200,7 @@ The warning is a non-blocking Starlette deprecation notice from the test stack a
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — what the model does, its metrics, and its limits
 - [`docs/deployment/production-runbook.md`](docs/deployment/production-runbook.md) — serving cost, artifacts, environment variables
 - [`deployment/fastapi/README.md`](deployment/fastapi/README.md) — API contract
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
