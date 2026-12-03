@@ -76,3 +76,7 @@ coverage.xml
 .agents/
 .streamlit/
 data/graph/fraud_graph.pkl
+
+# Derived or duplicate artifacts (canonical graph is fraud_graph_ready.pt)
+real_artifacts.zip
+data/graph/fraud_graph_pyg.pt
