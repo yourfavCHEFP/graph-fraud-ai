@@ -1,6 +1,6 @@
 # Graph Fraud AI
 
-A production-oriented graph neural network fraud detection system built on the IEEE-CIS Fraud Detection dataset. The system models transaction relationships, engineers leakage-safe graph features, benchmarks GCN/GAT/GraphSAGE, selects GraphSAGE as the champion, and exposes transaction-level inference through FastAPI and Streamlit.
+A production-oriented graph neural network fraud detection system built on the IEEE-CIS Fraud Detection dataset. It engineers graph degree and ratio features, evaluates GCN, GAT and GraphSAGE (GraphSAGE is the champion; the GCN/GAT runs are superseded, see `reports/results/model_selection_report.md`), and serves transaction-level predictions through FastAPI and Streamlit. What the model is and is not good at — including its transductive degree features and 9.8% precision at the operating threshold — is documented in [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md).
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-Deep%20Learning-orange)

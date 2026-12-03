@@ -18,9 +18,34 @@ head -c 100 data/graph/fraud_graph_ready.pt
 A real file prints binary garbage. A file that instead prints
 `version https://git-lfs.github.com/spec/v1...` is a pointer -- the
 deploy environment's `git clone`/`docker build` did not actually pull
-LFS content. `src/inference/predictor.py` detects this at startup and
-fails with a clear error naming the exact file, rather than a cryptic
-pickle error deep inside torch.
+LFS content. Serving no longer reads the graph, so the startup guard in
+`src/inference/predictor.py` covers the checkpoint and the probabilities
+artifact; `scripts/verify_artifacts.py` and `scripts/check_deployment.py`
+are what reject a pointer graph, and CI fails on one before any deploy.
+
+## Verifying and rebuilding artifacts
+
+```bash
+make verify-artifacts
+```
+
+Checks every artifact hash recorded in `models/registry/model_registry.json`,
+rejects LFS pointers, asserts that only one canonical `fraud_graph_ready*.pt`
+exists, and verifies the checkpoint/graph contract (feature names, input
+dimension, normalization shapes, chronological and disjoint masks).
+
+The served graph can be rebuilt from the intermediate artifacts:
+
+```bash
+make build-graph
+python scripts/build_graph.py --output /tmp/graph.pt --check-hash
+```
+
+Rebuilding requires inputs that are **not** in a fresh clone:
+`data/graph/fraud_graph.pkl` and `data/processed/train_graph_features.parquet`
+(both gitignored), plus the committed `node_features.parquet`. Rebuilding the
+feature table itself additionally requires the raw IEEE-CIS CSVs and is not
+scripted yet.
 
 ## Local API
 
@@ -56,25 +81,45 @@ intentional override -- leave it unset in normal operation, since
 setting it means production no longer matches the threshold the
 evaluated metrics were computed at.
 
-## Known limitation: full-graph startup cost
+## Startup cost: no graph, no forward pass
 
-The predictor performs ONE full-graph GraphSAGE forward pass at startup
-(computing every transaction's probability once), then serves
-`/predict` as an O(1) lookup against that precomputed result -- it does
-NOT run fresh per-request subgraph extraction and aggregation. For a
-~606K-node graph, that startup pass is memory-intensive enough to
-exceed Render's free-tier 512MB limit; this is why the currently
-recommended live demo is Streamlit Community Cloud
-(`deployment/streamlit/`) or the Hugging Face Space
-(`deployment/huggingface/`), not the Render-hosted API.
+The predictor does **not** load the graph and does **not** run a forward
+pass. `scripts/precompute_probabilities.py` computes every node's
+probability offline and commits the result to
+`models/production/probabilities.pt` (~20 MB); the service loads that plus
+the 47 KB checkpoint, both with `weights_only=True`, and answers `/predict`
+as a `TransactionID` lookup.
 
-Measured on the committed artifacts: ~382 MB RSS after imports and a
-~2.4 GB peak during the forward pass. The tensor clean-up in
-`src/inference/predictor.py` only lowers steady-state memory *after* the
-peak, so it does not bring the service inside the 512 MB free tier.
-Render needs an instance with at least 3 GB of RAM, and the image build
-must fetch the LFS graph content (the current Dockerfile does not run
-`git lfs pull`).
+Measured on the committed artifacts: **~228 MB peak RSS**. The previous
+design loaded the 105 MB graph and ran one full-graph pass, peaking at
+~2.4 GB -- over Render's 512 MB free tier, which is why the API was never
+deployable there. That is no longer the constraint: 228 MB leaves headroom
+on the 512 MB tier, and because the graph is now only a training and
+verification input, the image build no longer needs `git lfs pull`.
+
+Regenerate after changing the graph or the checkpoint:
+
+```bash
+python scripts/precompute_probabilities.py            # refuses to overwrite
+python scripts/precompute_probabilities.py --force    # after an artifact change
+```
+
+All three outputs (`probabilities.pt`, `transaction_mask.npy`,
+`node_index_to_transaction_id.parquet`) are recorded in the registry and
+gated by `make verify-artifacts`. The precompute step needs
+`data/processed/train_graph_features.parquet` (gitignored) for the
+`TransactionID` mapping and the LFS graph; serving needs neither.
+
+## Serving environment variables
+
+| Variable | Default | Effect |
+|---|---|---|
+| `API_KEY` | unset | When set, `/predict` requires a matching `x-api-key` header and answers 401 otherwise. When unset the service still starts and logs one warning -- that is the local, test and demo-Space default, not a production setting. |
+| `RATE_LIMIT_PER_MINUTE` | `60` | Per-client-address cap, answering 429 with `Retry-After`. The counter is in process memory: correct for the single instance this deploys as, wrong the moment there are two. |
+| `ALLOW_ORIGINS` | empty | Comma-separated exact origins allowed to call the API from a browser. Empty means no cross-origin access at all. |
+| `FRAUD_THRESHOLD_OVERRIDE` | unset | Deliberate deviation from the checkpoint's tuned threshold; see the comment in `render.yaml` before using it. |
+
+`/health`, `/ready`, `/` and the OpenAPI docs never require a key.
 
 ## Streamlit
 
