@@ -1,5 +1,13 @@
 # Model Selection Report
 
+> **Superseded — read this first.** The GCN/GAT/GraphSAGE comparison below was
+> produced by the pre-fix pipeline, before the column-alignment fix and the
+> chronological `TransactionDT` split. Those numbers do not describe the
+> shipped checkpoint and must not be quoted as current benchmark results.
+> GraphSAGE is the only architecture in production; the current champion's
+> metrics live in `models/registry/model_registry.json` and are summarised in
+> `docs/MODEL_CARD.md`.
+
 ## Project
 
 Graph Fraud AI
