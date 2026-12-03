@@ -54,6 +54,15 @@ address) push `hub_entity_count` and the max-degree features to extremes. The
 model was trained with these present, so a transaction's score partly reflects
 how well-connected its entities are.
 
+### Missingness on entity nodes
+
+Only transactions have a transaction feature row. Entity nodes (card, device,
+address, email) are reindexed into the feature matrix and their absent columns
+are filled with `0` (`src/graph/pyg_converter.py`), so on those nodes a zero is
+"not applicable", not a measurement — `log_transaction_amount` and the ratio
+features are 0 for every entity node. A node with no feature row at all is a
+hard error at graph-build time, not a silent zero.
+
 ## Operating point
 
 Chosen on validation, applied unchanged to test.

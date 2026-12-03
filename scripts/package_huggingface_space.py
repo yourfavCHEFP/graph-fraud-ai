@@ -12,7 +12,8 @@ Phase 4 fixes (audit F-02):
   import that `src/inference/artifacts.py` needs. It is now copied
   explicitly.
 * The staged folder is import-checked by actually importing the packaged
-  predictor from inside it, so a missing module fails here rather than on
+  predictor from inside it, and then asked for one real prediction, so a
+  missing module *or* a missing runtime artifact fails here rather than on
   the Space's first request.
 * The closing note now lists the real runtime artifacts. Serving needs the
   precomputed probability payload, not the graph.
@@ -23,7 +24,7 @@ Usage:
     python scripts/package_huggingface_space.py --output /tmp/hf-space-staging
 
 Then push /tmp/hf-space-staging's contents to the HF Space git remote.
-There is no CI workflow calling this script yet -- run it manually.
+CI runs this script in the `quality` job, so a packaging break fails the PR.
 """
 
 import argparse
@@ -82,6 +83,28 @@ SHIPPED_RUNTIME_ARTIFACTS = [
 ]
 
 
+# Artifacts the Space serves with but does not carry inside this folder: they
+# reach the Space over git-lfs. The request smoke links them in for the length
+# of the check and removes the links again, so the package stays free of them
+# while the predictor is still exercised for real.
+STAGED_SMOKE_LINKS = [
+    "models/production/graphsage_improved.pt",
+    *SHIPPED_RUNTIME_ARTIFACTS,
+]
+
+# The transaction the CI container job and the integration tests use: node 0 of
+# the served mapping, so a broken mapping fails the check rather than a lucky id.
+SMOKE_TRANSACTION_ID = 2987000
+
+_STAGED_REQUEST = f"""
+from src.inference.predictor import FraudPredictor
+
+prediction = FraudPredictor.from_artifacts().predict_transaction({SMOKE_TRANSACTION_ID})
+assert 0.0 <= prediction.fraud_probability <= 1.0, prediction
+print(f"{{prediction.fraud_probability:.6f}} at threshold {{prediction.threshold}}")
+"""
+
+
 def _check_shipped_artifacts() -> None:
     """Refuse to package a Space that would start without usable artifacts."""
     for relative in SHIPPED_RUNTIME_ARTIFACTS:
@@ -114,6 +137,50 @@ def _check_staged_import(output_dir: Path) -> None:
             "not copied:\n" + (result.stderr or "")[-2000:]
         )
     print("Staged import check: OK")
+
+
+def _check_staged_serves_a_request(output_dir: Path) -> None:
+    """Answer one real request from inside the staged package.
+
+    The import check proves the folder can import its own code; it does not
+    prove the Space can serve. Serving needs the runtime payload the Space
+    receives over git-lfs, which is not part of the package, so those files are
+    linked in for the duration of the check and removed afterwards.
+    """
+    linked: list[Path] = []
+    try:
+        for relative in STAGED_SMOKE_LINKS:
+            source = PROJECT_ROOT / relative
+            if not source.exists():
+                raise SystemExit(f"Missing artifact for the staged request check: {relative}")
+            link = output_dir / relative
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(source)
+            linked.append(link)
+
+        result = subprocess.run(
+            [sys.executable, "-c", _STAGED_REQUEST],
+            cwd=output_dir,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise SystemExit(
+                "Packaged Space cannot answer a request -- a module, the "
+                "registry, or the runtime payload is missing from the staged "
+                "folder:\n" + (result.stderr or "")[-2000:]
+            )
+        print(
+            f"Staged request check: OK (transaction {SMOKE_TRANSACTION_ID} -> "
+            f"{result.stdout.strip()})"
+        )
+    finally:
+        for link in linked:
+            link.unlink(missing_ok=True)
+            for parent in link.parents:
+                if parent == output_dir or not parent.is_dir() or any(parent.iterdir()):
+                    break
+                parent.rmdir()
 
 
 def _check_readme(output_dir: Path) -> None:
@@ -173,6 +240,7 @@ def package(output_dir: Path):
     print(f"Copied {REGISTRY_FILE}")
 
     _check_staged_import(output_dir)
+    _check_staged_serves_a_request(output_dir)
     _check_readme(output_dir)
 
     print(f"\nHF Space package assembled at: {output_dir}")
