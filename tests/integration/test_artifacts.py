@@ -42,7 +42,17 @@ def test_registry_records_a_hash_for_every_shipped_artifact(registry, artifact_p
     assert not missing, f"shipped artifacts with no recorded hash: {sorted(missing)}"
 
 
-@pytest.mark.parametrize("name", ["checkpoint", "graph", "node_features"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "checkpoint",
+        "probabilities",
+        "transaction_mask",
+        "node_index_map",
+        "graph",
+        "node_features",
+    ],
+)
 def test_artifact_hash_matches_committed_file(name, registry, artifact_paths):
     path = artifact_paths[name]
 

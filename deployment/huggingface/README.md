@@ -4,7 +4,9 @@ emoji: 🛡️
 colorFrom: blue
 colorTo: red
 sdk: streamlit
-sdk_version: "1.38.0"
+# Must match the pinned streamlit in requirements.txt -- a mismatched
+# sdk_version is a common cause of a Space that builds but will not run.
+sdk_version: "1.64.0"
 app_file: app.py
 pinned: false
 ---
@@ -12,8 +14,9 @@ pinned: false
 # Graph Fraud AI
 
 GraphSAGE-based fraud detection over a heterogeneous transaction graph
-(IEEE-CIS Fraud Detection dataset). Runs entirely in this Space --
-model and graph are loaded once at startup, no external API dependency.
+(IEEE-CIS Fraud Detection dataset). Runs entirely in this Space -- the
+checkpoint and the precomputed probability payload are loaded once at
+startup, the graph is never loaded, and no external API is called.
 
 FIX (mentor review item 27): this file previously declared `sdk: static`
 with `app_file: index.html` and described the Space as a decommissioned

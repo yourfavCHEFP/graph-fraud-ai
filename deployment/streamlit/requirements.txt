@@ -1,6 +1,8 @@
-streamlit>=1.36
-requests>=2.31
-pandas>=2.2
-plotly>=5.20
-networkx>=3.3
-numpy>=2.0
+# Streamlit Community Cloud pins what it installs; these match the versions
+# the rest of the project uses so the demo cannot drift from the API.
+streamlit==1.64.0
+requests==2.34.2
+pandas==2.3.3
+plotly==5.24.1
+networkx==3.6.1
+numpy==2.4.6

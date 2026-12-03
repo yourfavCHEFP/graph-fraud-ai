@@ -5,11 +5,10 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /ready
 
-    # WARNING: one full-graph forward pass peaks at ~2.4 GB RSS on the
-    # committed artifacts, so a 512 MB free instance is killed before
-    # /ready can pass. This service needs >= 3 GB RAM, and the Docker
-    # build must fetch the Git LFS graph (the Dockerfile does not yet
-    # run `git lfs pull`).
+    # Measured ~228 MB peak RSS on the committed artifacts: serving loads the
+    # checkpoint plus the precomputed probability payload and never reads the
+    # graph, so a 512 MB instance fits and the Docker build needs no
+    # `git lfs pull`. Re-measure before changing the instance size.
 
     envVars:
       - key: APP_ENV
@@ -21,8 +20,19 @@ services:
       - key: API_PORT
         value: 8000
 
+      # Empty on purpose: no cross-origin browser access at all. Set this to
+      # the exact origin of a browser UI (e.g. https://app.example.com);
+      # "*" would let any site call the API from a visitor's browser.
       - key: ALLOW_ORIGINS
-        value: "*"
+        value: ""
+
+      # Render generates this once and keeps it secret. Once set, /predict
+      # rejects any request without a matching x-api-key header.
+      - key: API_KEY
+        generateValue: true
+
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"
 
       - key: MODEL_REGISTRY_PATH
         value: models/registry/model_registry.json
@@ -30,8 +40,9 @@ services:
       - key: MODEL_CHECKPOINT_PATH
         value: models/production/graphsage_improved.pt
 
-      - key: GRAPH_PATH
-        value: data/graph/fraud_graph_ready.pt
+      # No GRAPH_PATH: serving never opens the graph. It stays a training and
+      # verification input (scripts/build_graph.py), gated in CI by
+      # `make verify-artifacts`.
 
       # No FRAUD_THRESHOLD_OVERRIDE set: the checkpoint's own
       # validation_threshold is authoritative (see src/inference/predictor.py).

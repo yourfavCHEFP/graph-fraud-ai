@@ -1,17 +1,17 @@
 """Integration tests for the predictor and HTTP API against real artifacts.
 
-The predictor performs one full-graph GraphSAGE forward pass at startup and
-then answers ``/predict`` from the precomputed probability tensor. These tests
-pin that shape (the served value must be the one computed at load time), plus
-the behaviour the deployment docs promise:
+Serving no longer loads the graph or runs a forward pass: the pass happens
+offline in ``scripts/precompute_probabilities.py`` and the predictor loads that
+payload. These tests pin the resulting contract:
 
-* the checkpoint's own ``validation_threshold`` is authoritative, and the
-  ``FRAUD_THRESHOLD_OVERRIDE`` env var is the only thing that replaces it;
-* out-of-range transaction ids are rejected;
-* explanations stay rule-based and self-consistent with the prediction.
-
-They are skipped when the artifacts are absent, so a fresh clone without Git
-LFS content is not reported as a failure.
+* the served value is the probability recorded in the artifact, addressed by
+  an IEEE-CIS ``TransactionID`` rather than a graph node index;
+* the checkpoint's ``validation_threshold`` is authoritative, and
+  ``FRAUD_THRESHOLD_OVERRIDE`` is the only thing that replaces it;
+* ids that are not transactions are rejected -- including graph node indices
+  belonging to entity nodes (card, device, address, email), which have no
+  ``TransactionID`` at all;
+* the HTTP layer returns 200 for a known transaction and 400 for anything else.
 """
 
 import pytest
@@ -22,7 +22,9 @@ from src.config import Settings
 from src.inference.errors import ArtifactMissingError
 from src.inference.predictor import FraudPredictor
 
-TRANSACTION_ID = 12345
+# Node index 0 in the served mapping; cross-checked against the artifact below.
+TRANSACTION_ID = 2987000
+UNKNOWN_TRANSACTION_ID = 99_999_999
 
 
 @pytest.fixture(scope="session")
@@ -47,10 +49,9 @@ def real_api_client(monkeypatch, predictor):
 
 
 def test_predictor_covers_every_graph_node(predictor, graph):
-    num_nodes = graph.x.shape[0]
-
-    assert predictor.num_nodes == num_nodes
-    assert predictor.probabilities.shape == (num_nodes,)
+    assert predictor.node_count == int(graph.x.shape[0])
+    assert predictor.transaction_count == int(graph.transaction_mask.sum())
+    assert predictor.probabilities.shape == (predictor.node_count,)
     assert float(predictor.probabilities.min()) >= 0.0
     assert float(predictor.probabilities.max()) <= 1.0
 
@@ -71,8 +72,10 @@ def test_threshold_override_replaces_the_checkpoint_value(monkeypatch):
 
 
 def test_response_reports_the_precomputed_probability(predictor):
+    node_index = predictor.node_index_for(TRANSACTION_ID)
+    expected = float(predictor.probabilities[node_index].item())
+
     response = predictor.predict_transaction(TRANSACTION_ID)
-    expected = float(predictor.probabilities[TRANSACTION_ID].item())
 
     assert response.transaction_id == TRANSACTION_ID
     assert response.fraud_probability == pytest.approx(expected, abs=1e-6)
@@ -91,43 +94,37 @@ def test_explanation_is_rule_based_and_matches_the_prediction(predictor):
     context = explanation.graph_context
     assert context.transaction_id == TRANSACTION_ID
     assert context.neighbor_count == len(context.neighbors)
-    assert all(0 <= neighbor < predictor.num_nodes for neighbor in context.neighbors)
+    assert all(0 <= neighbor < predictor.node_count for neighbor in context.neighbors)
 
 
-def test_out_of_range_ids_are_rejected(predictor):
-    with pytest.raises(ValueError):
-        predictor.predict_transaction(-1)
-
-    with pytest.raises(ValueError):
-        predictor.predict_transaction(predictor.num_nodes)
+def test_unknown_transaction_ids_are_rejected(predictor):
+    for candidate in (-1, 1, UNKNOWN_TRANSACTION_ID):
+        with pytest.raises(ValueError):
+            predictor.predict_transaction(candidate)
 
 
-def test_last_transaction_node_is_still_predictable(predictor, graph):
-    last_transaction = int(graph.transaction_mask.sum()) - 1
+def test_entity_node_indices_are_not_transactions(predictor, graph):
+    """A node index past the transaction block must not score anything.
 
-    assert bool(graph.transaction_mask[last_transaction])
-    assert predictor.predict_transaction(last_transaction).transaction_id == last_transaction
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect scheduled for the API/deployment phase: predict_transaction "
-        "indexes probabilities by raw node position, so an id past the transaction "
-        "block scores a card/device/address node as if it were a transaction. The "
-        "fix is to keep transaction_mask on the predictor and raise the same "
-        "ValueError the range check already raises. Remove this marker with that fix."
-    ),
-)
-def test_entity_nodes_are_not_served_as_transactions(predictor, graph):
+    This is the defect the audit found: the old predictor indexed probabilities
+    by raw node position, so a card/device/address node returned a fraud
+    probability as if it were a transaction. Entity nodes have no
+    ``TransactionID`` in the served mapping, so those indices are rejected.
+    """
     transaction_count = int(graph.transaction_mask.sum())
-    entity_node = transaction_count
 
-    assert entity_node < predictor.num_nodes, "graph has no entity nodes to test"
-    assert not bool(graph.transaction_mask[entity_node])
+    assert transaction_count < predictor.node_count, "graph has no entity nodes to test"
 
-    with pytest.raises(ValueError):
-        predictor.predict_transaction(entity_node)
+    for entity_index in (transaction_count, predictor.node_count - 1):
+        assert not bool(graph.transaction_mask[entity_index])
+        with pytest.raises(ValueError):
+            predictor.predict_transaction(entity_index)
+
+
+def test_last_transaction_node_is_still_predictable(predictor):
+    last_transaction = int(predictor.transaction_ids[-1].item())
+
+    assert predictor.predict_transaction(last_transaction).transaction_id == last_transaction
 
 
 def test_api_serves_real_predictions(real_api_client, predictor):
@@ -143,7 +140,7 @@ def test_api_serves_real_predictions(real_api_client, predictor):
     assert body["prediction"] == predictor.predict_transaction(TRANSACTION_ID).prediction
 
 
-def test_api_rejects_out_of_range_ids(real_api_client, predictor):
-    response = real_api_client.post("/predict", json={"transaction_id": predictor.num_nodes})
+def test_api_rejects_unknown_ids(real_api_client):
+    response = real_api_client.post("/predict", json={"transaction_id": UNKNOWN_TRANSACTION_ID})
 
     assert response.status_code == 400

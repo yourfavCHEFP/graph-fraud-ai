@@ -8,6 +8,7 @@ from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from deployment.fastapi.routes.predict import router
+from deployment.fastapi.security import SecurityMiddleware
 from src.inference.errors import InferenceConfigurationError
 from src.inference.predictor import FraudPredictor
 
@@ -58,9 +59,13 @@ def root():
 
 
 allow_origins = [
-    origin.strip() for origin in os.getenv("ALLOW_ORIGINS", "*").split(",") if origin.strip()
+    origin.strip() for origin in os.getenv("ALLOW_ORIGINS", "").split(",") if origin.strip()
 ]
 
+# No ALLOW_ORIGINS means no cross-origin browser access at all, which is the
+# safe default: the Streamlit app and the test suite call this API server to
+# server and never needed it. Set ALLOW_ORIGINS=https://host to admit a
+# browser UI; "*" is deliberately not the fallback any more.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allow_origins,
@@ -68,6 +73,11 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+# Registered after CORS so it wraps it: an unauthenticated or over-limit
+# request is rejected before it reaches a route. /health, /ready, / and the
+# docs stay open so an orchestrator can probe without a secret.
+app.add_middleware(SecurityMiddleware)
 
 app.include_router(router)
 
