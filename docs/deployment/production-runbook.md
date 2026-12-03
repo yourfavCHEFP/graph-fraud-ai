@@ -4,9 +4,9 @@
 
 The champion checkpoint (`models/production/graphsage_improved.pt`) and
 graph artifact (`data/graph/fraud_graph_ready.pt`) are committed to this
-repository **via Git LFS** -- they are intentionally in Git, not excluded
-by `.gitignore`. This section previously stated the opposite; that was
-wrong and has been corrected.
+repository -- the graph **via Git LFS** (see `.gitattributes`), the
+checkpoint as a normal ~47 KB Git blob. Neither is excluded by
+`.gitignore`.
 
 **Verify a real binary, not an LFS pointer:**
 
@@ -50,7 +50,7 @@ curl -X POST http://localhost:8000/predict \
 
 ## Threshold policy
 
-The checkpoint's own `validation_threshold` (currently 0.26) is
+The checkpoint's own `validation_threshold` (currently 0.198) is
 authoritative by default. `FRAUD_THRESHOLD_OVERRIDE` is an optional,
 intentional override -- leave it unset in normal operation, since
 setting it means production no longer matches the threshold the
@@ -66,10 +66,15 @@ NOT run fresh per-request subgraph extraction and aggregation. For a
 exceed Render's free-tier 512MB limit; this is why the currently
 recommended live demo is Streamlit Community Cloud
 (`deployment/streamlit/`) or the Hugging Face Space
-(`deployment/huggingface/`), not the Render-hosted API. See
-`src/inference/predictor.py`'s memory-cleanup comments for the specific
-mitigations already in place (freeing the model/graph/feature tensors
-immediately after the one-time forward pass).
+(`deployment/huggingface/`), not the Render-hosted API.
+
+Measured on the committed artifacts: ~382 MB RSS after imports and a
+~2.4 GB peak during the forward pass. The tensor clean-up in
+`src/inference/predictor.py` only lowers steady-state memory *after* the
+peak, so it does not bring the service inside the 512 MB free tier.
+Render needs an instance with at least 3 GB of RAM, and the image build
+must fetch the LFS graph content (the current Dockerfile does not run
+`git lfs pull`).
 
 ## Streamlit
 

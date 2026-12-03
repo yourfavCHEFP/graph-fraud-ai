@@ -19,8 +19,8 @@ generated on demand, not hand-maintained.
 Usage:
     python scripts/package_huggingface_space.py --output /tmp/hf-space-staging
 
-Then push /tmp/hf-space-staging's contents to the HF Space git remote
-(see .github/workflows/sync-to-hf-space.yml, which calls this script).
+Then push /tmp/hf-space-staging's contents to the HF Space git remote.
+There is no CI workflow calling this script yet -- run it manually.
 """
 
 import argparse

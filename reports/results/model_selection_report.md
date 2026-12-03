@@ -32,7 +32,7 @@ Select the best-performing GNN architecture for financial fraud detection using 
 ## GraphSAGE Improved
 
 Checkpoint:
-models/graphsage_improved.pt
+models/production/graphsage_improved.pt
 
 
 ---

@@ -191,8 +191,8 @@ class FraudPredictor:
         # FIX (mentor review item 6): threshold ambiguity. Previously
         # DEFAULT_FRAUD_THRESHOLD silently overrode the checkpoint's own
         # validation_threshold whenever the env var was set at all --
-        # render.yaml set it to 0.5 while the checkpoint's actual tuned
-        # threshold was 0.26, so production quietly used a DIFFERENT
+        # render.yaml set it to 0.5 while the checkpoint's tuned
+        # threshold is 0.198, so production quietly used a DIFFERENT
         # threshold than the one the evaluated metrics were computed at.
         # The checkpoint is now authoritative by default. Overriding it
         # requires the explicitly-named FRAUD_THRESHOLD_OVERRIDE env var
