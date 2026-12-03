@@ -8,19 +8,16 @@ import sys
 import yaml
 
 # Ensure project root is available when this script is executed directly.
-PROJECT_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..")
-)
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from src.data.loader import load_ieee_dataset
-from src.data.preprocessor import (
+from src.data.loader import load_ieee_dataset  # noqa: E402
+from src.data.preprocessor import (  # noqa: E402
     preprocess_dataset,
     save_processed_dataset,
 )
-
 
 CONFIG_PATH = os.path.join(
     PROJECT_ROOT,
@@ -39,18 +36,14 @@ def main():
 
     target_column = config["target"]["column"]
 
-    missing_threshold = config["processing"][
-        "missing_threshold"
-    ]
+    missing_threshold = config["processing"]["missing_threshold"]
 
     processed_directory = os.path.join(
         PROJECT_ROOT,
         config["paths"]["processed_data"],
     )
 
-    output_file = config["processing"][
-        "processed_train_file"
-    ]
+    output_file = config["processing"]["processed_train_file"]
 
     output_path = os.path.join(
         processed_directory,
@@ -97,11 +90,7 @@ def main():
 
     print("\nTarget distribution:")
 
-    print(
-        processed_df[target_column]
-        .value_counts()
-        .sort_index()
-    )
+    print(processed_df[target_column].value_counts().sort_index())
 
 
 if __name__ == "__main__":

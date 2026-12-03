@@ -63,9 +63,7 @@ def load_processed_dataset(
     """
 
     if not os.path.exists(input_path):
-        raise FileNotFoundError(
-            f"Processed dataset not found: {input_path}"
-        )
+        raise FileNotFoundError(f"Processed dataset not found: {input_path}")
 
     return pd.read_parquet(
         input_path,

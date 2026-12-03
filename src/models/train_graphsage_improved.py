@@ -98,7 +98,6 @@ def load_graph():
     print("==============================")
 
     if not os.path.exists(GRAPH_PATH):
-
         raise FileNotFoundError(f"Graph not found: {GRAPH_PATH}")
 
     graph = torch.load(
@@ -153,7 +152,6 @@ def evaluate_split(
     model.eval()
 
     with torch.no_grad():
-
         output = model(
             graph.x,
             graph.edge_index,
@@ -220,7 +218,6 @@ def main():
     feature_names = get_feature_names()
 
     if enhanced_features.shape[1] != len(feature_names):
-
         raise ValueError(
             "Feature-name mismatch: "
             f"tensor contains "
@@ -229,12 +226,11 @@ def main():
             f"{len(feature_names)} names."
         )
 
-    print(f"Enhanced feature dimension: " f"{enhanced_features.shape[1]}")
+    print(f"Enhanced feature dimension: {enhanced_features.shape[1]}")
 
     print("Feature names:")
 
     for index, name in enumerate(feature_names):
-
         print(f"{index:02d}: {name}")
 
     # --------------------------------------------------------
@@ -277,11 +273,11 @@ def main():
     print("DATASET")
     print("==============================")
 
-    print(f"Training transactions: " f"{train_mask.sum().item():,}")
+    print(f"Training transactions: {train_mask.sum().item():,}")
 
-    print(f"Validation transactions: " f"{val_mask.sum().item():,}")
+    print(f"Validation transactions: {val_mask.sum().item():,}")
 
-    print(f"Test transactions: " f"{test_mask.sum().item():,}")
+    print(f"Test transactions: {test_mask.sum().item():,}")
 
     train_labels = graph.y[train_mask]
 
@@ -289,11 +285,11 @@ def main():
 
     normal_count = (train_labels == 0).sum().item()
 
-    print(f"\nTraining normal: " f"{normal_count:,}")
+    print(f"\nTraining normal: {normal_count:,}")
 
-    print(f"Training fraud: " f"{fraud_count:,}")
+    print(f"Training fraud: {fraud_count:,}")
 
-    print(f"Fraud rate: " f"{fraud_count / len(train_labels):.4%}")
+    print(f"Fraud rate: {fraud_count / len(train_labels):.4%}")
 
     # --------------------------------------------------------
     # MODEL
@@ -352,7 +348,6 @@ def main():
     print("==============================")
 
     for epoch in range(EPOCHS):
-
         model.train()
 
         optimizer.zero_grad()
@@ -383,7 +378,6 @@ def main():
         )
 
         if val_pr > best_pr_auc:
-
             best_pr_auc = val_pr
 
             best_epoch = epoch
@@ -391,16 +385,13 @@ def main():
             patience_counter = 0
 
             best_state = {
-                key: value.detach().cpu().clone()
-                for key, value in model.state_dict().items()
+                key: value.detach().cpu().clone() for key, value in model.state_dict().items()
             }
 
         else:
-
             patience_counter += 1
 
         if epoch % 5 == 0 or epoch == EPOCHS - 1:
-
             print(
                 f"Epoch {epoch:03d} | "
                 f"Loss {loss.item():.4f} | "
@@ -411,7 +402,6 @@ def main():
             )
 
         if patience_counter >= PATIENCE:
-
             print("\nEarly stopping triggered.")
 
             break
@@ -421,8 +411,7 @@ def main():
     # --------------------------------------------------------
 
     if best_state is None:
-
-        raise RuntimeError("No valid model checkpoint " "was produced.")
+        raise RuntimeError("No valid model checkpoint was produced.")
 
     model.load_state_dict(best_state)
 
@@ -479,7 +468,7 @@ def main():
         MODEL_PATH,
     )
 
-    print(f"\nSaved improved model: " f"{MODEL_PATH}")
+    print(f"\nSaved improved model: {MODEL_PATH}")
 
     # --------------------------------------------------------
     # VALIDATION RESULTS
@@ -491,13 +480,13 @@ def main():
 
     print(f"Best epoch: {best_epoch}")
 
-    print(f"Validation ROC-AUC: " f"{val_roc:.4f}")
+    print(f"Validation ROC-AUC: {val_roc:.4f}")
 
-    print(f"Validation PR-AUC: " f"{val_pr:.4f}")
+    print(f"Validation PR-AUC: {val_pr:.4f}")
 
-    print(f"Validation threshold: " f"{validation_threshold:.4f}")
+    print(f"Validation threshold: {validation_threshold:.4f}")
 
-    print(f"Validation F1: " f"{val_f1:.4f}")
+    print(f"Validation F1: {val_f1:.4f}")
 
     # --------------------------------------------------------
     # TEST
@@ -553,7 +542,7 @@ def main():
 
     print(f"F1:        {test_f1:.4f}")
 
-    print(f"Threshold: " f"{validation_threshold:.4f}")
+    print(f"Threshold: {validation_threshold:.4f}")
 
     print("\nConfusion Matrix:")
 
@@ -567,19 +556,19 @@ def main():
     print("TEST SCORE DISTRIBUTION")
     print("==============================")
 
-    print(f"Min:    " f"{test_prob.min():.8f}")
+    print(f"Min:    {test_prob.min():.8f}")
 
-    print(f"Max:    " f"{test_prob.max():.8f}")
+    print(f"Max:    {test_prob.max():.8f}")
 
-    print(f"Mean:   " f"{test_prob.mean():.8f}")
+    print(f"Mean:   {test_prob.mean():.8f}")
 
-    print(f"Median: " f"{np.median(test_prob):.8f}")
+    print(f"Median: {np.median(test_prob):.8f}")
 
-    print(f"P90:    " f"{np.percentile(test_prob, 90):.8f}")
+    print(f"P90:    {np.percentile(test_prob, 90):.8f}")
 
-    print(f"P99:    " f"{np.percentile(test_prob, 99):.8f}")
+    print(f"P99:    {np.percentile(test_prob, 99):.8f}")
 
-    print(f"P99.9:  " f"{np.percentile(test_prob, 99.9):.8f}")
+    print(f"P99.9:  {np.percentile(test_prob, 99.9):.8f}")
 
     print("\n==============================")
     print("PHASE 10.6 COMPLETE")

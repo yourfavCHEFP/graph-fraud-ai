@@ -41,11 +41,59 @@ make build-graph
 python scripts/build_graph.py --output /tmp/graph.pt --check-hash
 ```
 
-Rebuilding requires inputs that are **not** in a fresh clone:
-`data/graph/fraud_graph.pkl` and `data/processed/train_graph_features.parquet`
-(both gitignored), plus the committed `node_features.parquet`. Rebuilding the
-feature table itself additionally requires the raw IEEE-CIS CSVs and is not
-scripted yet.
+Rebuilding requires inputs that are **not** in a fresh clone: the raw IEEE-CIS
+CSVs. Everything downstream of them is produced by repo code, in this order:
+
+| Step | Target | Output |
+| --- | --- | --- |
+| merge and clean raw CSVs | `make preprocess-data` | `data/processed/train_processed.parquet` |
+| engineered features | `make features` | `data/processed/train_features.parquet` |
+| bipartite transaction/entity graph | `make graph-pkl` | `data/graph/fraud_graph.pkl` |
+| per-node graph statistics | `make node-features` | `data/graph/node_features.parquet` |
+| features plus graph position | `make graph-features` | `data/processed/train_graph_features.parquet` |
+
+```bash
+make data
+```
+
+runs all five in that order. `make graph-pkl` walks the 590k transactions twice
+and takes several minutes; the others complete in well under a minute each.
+
+`make node-features` and `make graph-features` refuse to overwrite an existing
+artifact unless you add `FORCE=--force`. That guard matters for
+`node_features.parquet`, which is committed and hash-pinned in the registry: a
+rebuild reproduces every value exactly, but not the byte stream, so
+`make verify-artifacts` reports a hash mismatch until the registry entry is
+refreshed in the same commit.
+
+Later copies of `train_graph_features.parquet` do not carry
+`fraud_neighbor_count` / `fraud_neighbor_ratio`. Those columns were never
+actually computed -- every value was `0.0` -- and they derive from the label, so
+reproducing them would bake target leakage into the feature table. Nothing reads
+either column.
+
+## Retraining
+
+`src/models/train_graphsage_improved.py` is the only supported training
+entrypoint. It reads the committed `data/graph/fraud_graph_ready.pt` and
+overwrites `models/production/graphsage_improved.pt` in place:
+
+```bash
+python src/models/train_graphsage_improved.py
+```
+
+Fixed hyperparameters (module constants, no CLI flags): seed `42`, at most
+`100` epochs with early stopping patience `15`, hidden dim `64`, dropout `0.4`,
+encoder layers `2`, fraud class weight `5.0`, chronological split with
+`0.10` validation and `0.10` test.
+
+The checkpoint it writes carries `feature_names`, `feature_pipeline_version`,
+`split_strategy`, normalization mean/std, and `validation_threshold` -- the
+same contract `make verify-artifacts` and the serving health check enforce. If
+the feature pipeline changed, re-run `make build-graph` before retraining, then
+`make verify-artifacts` afterwards; the committed hash in
+`models/registry/model_registry.json` must be updated in the same commit as the
+new checkpoint or the gate will fail.
 
 ## Local API
 
