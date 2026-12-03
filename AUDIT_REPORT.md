@@ -264,25 +264,28 @@ Verify: `git ls-files | wc -l` drops materially; `pytest` and `make verify-artif
 
 ## D. Definition of done
 
-- [ ] `AUDIT_REPORT.md` committed (this file) and linked from `README.md`.
-- [ ] No document says `0.26`; registry, checkpoint, README, runbook, and deployment guide all state 0.198 (or "from checkpoint").
-- [ ] README checkpoint path is `models/production/graphsage_improved.pt`; every documented command succeeds from a fresh clone.
-- [ ] Exactly one canonical graph path exists; `train` and `serve` read the same file; `verify_artifacts` asserts it.
-- [ ] `scripts/build_graph.py` + `scripts/build_node_features.py` regenerate the committed artifacts byte-identically (or the drift is documented and re-baselined).
-- [ ] Registry records artifact SHA-256 values and the decision-threshold source.
-- [ ] `pytest` includes a real-artifact integration test that reproduces val/test metrics to 1e-6 and rejects entity IDs.
-- [ ] GitHub Actions runs lint, tests, artifact verification, Docker build, and HF package import on every PR.
-- [ ] Startup memory is under 400 MB (probability-artifact design), verified in a 512 MB container.
-- [ ] `/predict` rejects non-transaction nodes and documents the ID mapping.
-- [ ] API requires an API key, rate limiting is on, `ALLOW_ORIGINS` is not `*`.
-- [ ] HF Space builds and answers a request from the staged package; `pydantic` present; `src/config.py` included.
-- [ ] Docker build fetches real LFS content (or downloads artifacts), and `check_deployment.py` runs inside the image.
-- [ ] All requirements pinned via a lock file; `pip check` clean.
-- [ ] Model card documents transductive degree features and the hub/missingness artifact.
-- [ ] GCN/GAT claims are either rerun on the current pipeline or removed.
-- [ ] Notebooks run with relative paths and contain no `/Users/...` strings or stale metric tables.
-- [ ] `real_artifacts.zip`, duplicate graph, orphan modules, empty placeholders removed; license settled.
-- [ ] No file modified by this audit other than `AUDIT_REPORT.md`.
+Closed during remediation; the evidence column names the file that keeps each
+item true, so a later change that breaks one fails a test rather than a review.
+
+- [x] `AUDIT_REPORT.md` committed and linked from `README.md` — PR #11.
+- [x] No current document says `0.26` — the only surviving mentions are this report (quoting the finding) and `reports/archive/graphsage_error_analysis_phase_10_8.txt`, a historical run that `reports/README.md` indexes as superseded.
+- [x] README checkpoint path is `models/production/graphsage_improved.pt`, and documented commands succeed — the runbook's steps map to real Makefile targets (`preprocess-data`, `data`, `graph-features`, `precompute-probabilities`, `verify-artifacts`).
+- [x] Exactly one canonical graph path; `train` and `serve` read the same file — `test_only_one_canonical_graph_artifact`, `scripts/verify_artifacts.py`.
+- [x] Graph artifacts regenerate, with the known drift documented and re-baselined — `make graph-pkl`, `make node-features`, `make graph-features`; the `node_features.parquet` byte drift is recorded in the runbook.
+- [x] Registry records artifact SHA-256 values and the threshold source — `test_registry_records_a_hash_for_every_shipped_artifact`, `test_registry_threshold_matches_the_served_checkpoint`.
+- [x] `pytest` reproduces val/test metrics from the shipped artifacts and rejects entity IDs — `test_shipped_artifacts_reproduce_the_committed_metrics` re-runs the real feature-plus-model pipeline. Values the registry records in full precision reproduce to 1e-6; the four-decimal summaries reproduce at their recorded precision, since a strict 1e-6 against a rounded figure would fail on the rounding rather than on drift. Entity-ID rejection: `test_predictor_contract.py::test_entity_node_indices_are_not_transactions`, `test_unknown_transaction_ids_are_rejected`, `test_api.py::test_predict_requires_transaction_id`.
+- [x] CI runs lint, tests, artifact verification, Docker build and HF packaging on every PR — `.github/workflows/ci.yml` (`quality` and `container` jobs).
+- [x] Startup memory under 400 MB, verified in a 512 MB container — measured 185 MiB while serving a real prediction; the CI `container` job fails above 400 MB.
+- [x] `/predict` rejects non-transaction nodes and documents the ID mapping — `test_entity_node_indices_are_not_transactions`, `test_api_rejects_unknown_ids`; README states that `transaction_id` is an IEEE-CIS `TransactionID`, not a graph node index, and that entity nodes are rejected.
+- [x] API requires an API key, rate limiting on, `ALLOW_ORIGINS` not `*` — key and limiter covered by `tests/integration/test_api_security.py`; `ALLOW_ORIGINS` defaults to empty in `deployment/fastapi/app.py`, which means no cross-origin browser access rather than a wildcard.
+- [x] HF Space builds and answers a request from the staged package; `pydantic` present; `src/config.py` included — `scripts/package_huggingface_space.py` imports *and* serves a real prediction inside the staged folder, and CI runs it. This check caught nothing broken, but the previous import-only version would have passed a Space that could not answer.
+- [x] Docker build fetches real LFS content and `check_deployment.py` runs inside the image — `Dockerfile`, plus the CI container job's live `/ready` and `/predict` calls against the built image.
+- [x] All requirements pinned by a lock file; `pip check` clean — `locks/{core,api,huggingface,streamlit,dev}.lock`, `pip check` step in CI.
+- [x] Model card documents transductive degree features and the hub/missingness artifact — `docs/MODEL_CARD.md`.
+- [ ] GCN/GAT claims rerun on the current pipeline or removed — **not done.** They were not rerun (that needs a fresh benchmark on the current feature pipeline), and they were not deleted either: the comparison is retained as historical evidence, labelled superseded in `reports/results/model_selection_report.md` and indexed as such in `reports/README.md`. This is a deliberate deviation from the letter of the item, not an oversight.
+- [x] Notebooks use repo-relative paths with no absolute user paths or stale metric tables — `grep -rn "/Users/" notebooks` is empty.
+- [x] `real_artifacts.zip`, duplicate graph, orphan modules and empty placeholders removed; license settled — the two empty directories and `charts.py` are gone (`environment.yml`, `database/README.md`, `experiments/README.md`); licence is MIT.
+- [x] No file modified *by the audit* other than this report — for the audit pass itself this held. The remediation phases that followed modified code deliberately and are reviewed as ordinary pull requests.
 
 ---
 

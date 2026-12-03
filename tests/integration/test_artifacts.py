@@ -25,11 +25,21 @@ from itertools import combinations
 
 import pytest
 import torch
+from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 
 from src.features.graph_features import build_graph_features, get_feature_names
+from src.models.gnn_model import FraudGraphSAGE
+from src.training.metrics import calculate_split_metrics
+from src.training.normalization import normalize_features
+from src.training.thresholds import find_best_threshold
 from tests.integration.artifact_helpers import ROOT, is_lfs_pointer, sha256
 
 GRAPH_GLOB = "fraud_graph_ready*.pt"
+
+# The registry commits most metrics rounded to four decimals; fields it records
+# in full are held to this tolerance instead.
+REPRODUCTION_TOLERANCE = 1e-6
+RECORDED_DECIMALS = 4
 
 
 def test_registry_records_a_hash_for_every_shipped_artifact(registry, artifact_paths):
@@ -142,3 +152,124 @@ def test_verify_artifacts_script_passes(artifact_paths, monkeypatch):
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _recompute_probabilities(checkpoint, graph):
+    """Re-run the production forward pass over the committed graph.
+
+    Training feeds the model neither ``graph.x`` (8 raw columns) nor the raw
+    engineered features: it builds the 16 graph features, normalizes them over
+    the train transaction mask, and only then runs the model. Reproducing the
+    published metrics means reproducing those three steps in that order.
+    """
+    features = build_graph_features(graph)
+    normalized, mean, std = normalize_features(
+        features,
+        graph.transaction_mask & graph.train_mask,
+        unbiased=False,
+    )
+
+    assert mean.cpu().numpy() == pytest.approx(
+        checkpoint["normalization_mean"].cpu().numpy(), abs=REPRODUCTION_TOLERANCE
+    )
+    assert std.cpu().numpy() == pytest.approx(
+        checkpoint["normalization_std"].cpu().numpy(), abs=REPRODUCTION_TOLERANCE
+    )
+
+    model = FraudGraphSAGE(
+        input_dim=checkpoint["input_dim"],
+        hidden_dim=checkpoint["hidden_dim"],
+        output_dim=2,
+        dropout=checkpoint["dropout"],
+    )
+    model.load_state_dict(checkpoint["model_state_dict"])
+    model.eval()
+
+    with torch.no_grad():
+        logits = model(normalized, graph.edge_index)
+
+    return torch.softmax(logits, dim=1)[:, 1]
+
+
+def _assert_reproduces(recorded: float, recomputed: float, label: str) -> None:
+    """Compare at the precision the registry actually commits.
+
+    Most values are committed rounded to four decimals, so a strict 1e-6 check
+    against them would fail on rounding rather than on drift. Values committed
+    in full precision are held to ``REPRODUCTION_TOLERANCE``; rounded ones must
+    reproduce at their recorded number of places.
+    """
+    if round(recorded, RECORDED_DECIMALS) == recorded:
+        assert round(recomputed, RECORDED_DECIMALS) == recorded, (
+            f"{label} does not reproduce: artifacts give {recomputed!r}, "
+            f"registry records {recorded!r}"
+        )
+    else:
+        assert recomputed == pytest.approx(recorded, abs=REPRODUCTION_TOLERANCE), (
+            f"{label} drifted from the committed value: artifacts give "
+            f"{recomputed!r}, registry records {recorded!r}"
+        )
+
+
+def test_shipped_artifacts_reproduce_the_committed_metrics(checkpoint, graph, registry_json):
+    """The registry's published metrics must come out of the shipped artifacts.
+
+    This is the check that makes every number in the README, runbook and model
+    card falsifiable: if the checkpoint, the graph or the feature pipeline
+    moves without re-baselining, the committed metrics stop reproducing here.
+    """
+    probabilities = _recompute_probabilities(checkpoint, graph)
+
+    validation = calculate_split_metrics(
+        graph.y[graph.val_mask].cpu().numpy(),
+        probabilities[graph.val_mask].cpu().numpy(),
+    )
+    test = calculate_split_metrics(
+        graph.y[graph.test_mask].cpu().numpy(),
+        probabilities[graph.test_mask].cpu().numpy(),
+    )
+
+    recorded_validation = registry_json["validation_metrics"]
+    recorded_test = registry_json["test_metrics"]
+
+    threshold, validation_f1 = find_best_threshold(validation.y_true, validation.y_prob)
+
+    assert threshold == pytest.approx(
+        checkpoint["validation_threshold"], abs=REPRODUCTION_TOLERANCE
+    )
+    assert validation_f1 == pytest.approx(checkpoint["validation_f1"], abs=REPRODUCTION_TOLERANCE)
+    assert threshold == pytest.approx(recorded_validation["threshold"], abs=REPRODUCTION_TOLERANCE)
+
+    _assert_reproduces(recorded_validation["roc_auc"], validation.roc_auc, "validation roc_auc")
+    _assert_reproduces(recorded_validation["pr_auc"], validation.pr_auc, "validation pr_auc")
+    _assert_reproduces(recorded_validation["f1"], validation_f1, "validation f1")
+
+    predictions = (test.y_prob >= threshold).astype(int)
+
+    _assert_reproduces(recorded_test["roc_auc"], test.roc_auc, "test roc_auc")
+    _assert_reproduces(recorded_test["pr_auc"], test.pr_auc, "test pr_auc")
+    _assert_reproduces(
+        recorded_test["precision"],
+        float(precision_score(test.y_true, predictions, zero_division=0)),
+        "test precision",
+    )
+    _assert_reproduces(
+        recorded_test["recall"],
+        float(recall_score(test.y_true, predictions, zero_division=0)),
+        "test recall",
+    )
+    _assert_reproduces(
+        recorded_test["f1"],
+        float(f1_score(test.y_true, predictions, zero_division=0)),
+        "test f1",
+    )
+
+    matrix = confusion_matrix(test.y_true, predictions)
+    assert recorded_test["confusion_matrix"] == {
+        "tn": int(matrix[0, 0]),
+        "fp": int(matrix[0, 1]),
+        "fn": int(matrix[1, 0]),
+        "tp": int(matrix[1, 1]),
+    }, "the committed confusion matrix no longer comes out of the artifacts"
+
+    assert recorded_test["test_transaction_count"] == int(graph.test_mask.sum())
