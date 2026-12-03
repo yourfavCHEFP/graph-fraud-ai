@@ -200,6 +200,8 @@ The warning is a non-blocking Starlette deprecation notice from the test stack a
 - [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) — what the model does, its metrics, and its limits
 - [`docs/deployment/production-runbook.md`](docs/deployment/production-runbook.md) — serving cost, artifacts, environment variables
 - [`deployment/fastapi/README.md`](deployment/fastapi/README.md) — API contract
+- [`reports/README.md`](reports/README.md) — index of historical reports, and which are superseded
+- [`AUDIT_REPORT.md`](AUDIT_REPORT.md) — the pre-remediation audit this repository was fixed against, with its findings and phased remediation plan
 
 ## License
 
