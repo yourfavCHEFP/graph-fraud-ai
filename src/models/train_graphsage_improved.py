@@ -47,7 +47,7 @@ from src.training.thresholds import find_best_threshold
 # PATHS
 # ============================================================
 
-GRAPH_PATH = "data/graph/fraud_graph_ready_chronological.pt"
+GRAPH_PATH = "data/graph/fraud_graph_ready.pt"
 
 MODEL_DIR = "models"
 
