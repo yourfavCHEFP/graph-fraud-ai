@@ -22,6 +22,30 @@ LFS content. `src/inference/predictor.py` detects this at startup and
 fails with a clear error naming the exact file, rather than a cryptic
 pickle error deep inside torch.
 
+## Verifying and rebuilding artifacts
+
+```bash
+make verify-artifacts
+```
+
+Checks every artifact hash recorded in `models/registry/model_registry.json`,
+rejects LFS pointers, asserts that only one canonical `fraud_graph_ready*.pt`
+exists, and verifies the checkpoint/graph contract (feature names, input
+dimension, normalization shapes, chronological and disjoint masks).
+
+The served graph can be rebuilt from the intermediate artifacts:
+
+```bash
+make build-graph
+python scripts/build_graph.py --output /tmp/graph.pt --check-hash
+```
+
+Rebuilding requires inputs that are **not** in a fresh clone:
+`data/graph/fraud_graph.pkl` and `data/processed/train_graph_features.parquet`
+(both gitignored), plus the committed `node_features.parquet`. Rebuilding the
+feature table itself additionally requires the raw IEEE-CIS CSVs and is not
+scripted yet.
+
 ## Local API
 
 ```bash
