@@ -1,15 +1,14 @@
 """Validate production deployment prerequisites.
 
-FIX (mentor review item 34): this used to only exit non-zero when a
-required SOURCE FILE was missing -- a missing or LFS-pointer artifact
-(checkpoint/graph) was reported in the printout but never caused a
-non-zero exit, so this script could report "audit passed" in CI/a
-deploy hook while the actual model artifacts were unusable. It now
-distinguishes and fails on all four states: missing source file,
-missing artifact, artifact present but an LFS pointer, artifact present
-and readable. It also reads the checkpoint/graph paths the SAME way the
-running service does (registry + env vars), not a separate hardcoded
-path that could silently drift from what's actually served.
+This exits non-zero on a missing SOURCE FILE, a missing artifact, or an
+artifact that is only a Git LFS pointer -- so it can gate a CI job or a
+`docker build` instead of printing a warning nobody reads.
+
+It checks exactly what the service loads: the checkpoint plus the
+precomputed probability payload (see `RUNTIME_ARTIFACTS` in
+`src/inference/artifacts.py`). The graph is a training and verification
+input -- serving never reads it -- so it is deliberately absent here, and
+an image can be built from a clone that never ran `git lfs pull`.
 """
 
 import sys
@@ -20,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.config import Settings  # noqa: E402
+from src.inference.artifacts import RUNTIME_ARTIFACTS, resolve_artifact_paths  # noqa: E402
 from src.inference.contracts import RegistryDocument  # noqa: E402
 
 REQUIRED_SOURCE_FILES = [
@@ -30,6 +30,7 @@ REQUIRED_SOURCE_FILES = [
     ".env.example",
     "deployment/fastapi/app.py",
     "deployment/fastapi/routes/predict.py",
+    "deployment/fastapi/security.py",
     "src/inference/predictor.py",
     "models/registry/model_registry.json",
 ]
@@ -68,22 +69,15 @@ def main():
 
     registry = RegistryDocument.model_validate_json(registry_path.read_text())
 
-    # Same resolution order as src/inference/predictor.py.
-    checkpoint_path = settings.model_checkpoint_path or settings.resolve_path(
-        registry.production_model.checkpoint
-    )
-
-    graph_path = settings.graph_path
+    # Same resolution as src/inference/predictor.py: one map, no drift.
+    paths = resolve_artifact_paths(settings, registry)
 
     print(f"Champion: {registry.production_model.name}")
 
-    checkpoint_status = _artifact_status(checkpoint_path)
-    graph_status = _artifact_status(graph_path)
-
-    print(f"Checkpoint artifact ({checkpoint_path}): {checkpoint_status}")
-    print(f"Graph artifact ({graph_path}): {graph_status}")
-
-    for label, status in [("Checkpoint", checkpoint_status), ("Graph", graph_status)]:
+    for label in RUNTIME_ARTIFACTS:
+        artifact_path = paths[label]
+        status = _artifact_status(artifact_path)
+        print(f"{label} artifact ({artifact_path}): {status}")
         if status == "MISSING":
             print(f"  [FAIL] {label} artifact is missing.")
             ok = False

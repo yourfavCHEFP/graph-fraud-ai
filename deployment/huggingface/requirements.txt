@@ -1,15 +1,16 @@
-# FIX (mentor review item 26): pinned to the same versions used
-# elsewhere in the project (requirements-api.txt) -- unpinned deps mean
-# a Space rebuild months from now can silently resolve a breaking
-# version and behave differently than what was actually tested.
+# Hugging Face Space dependencies, pinned to the same versions as
+# requirements-api.txt so the Space and the API serve identical behaviour.
+# pydantic and pyarrow are explicit: the app validates the registry with
+# pydantic models and reads the parquet TransactionID map.
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.5.1
 torch-geometric==2.5.3
-
-numpy
-pandas
-scikit-learn
-streamlit
-networkx
-matplotlib
-python-dotenv
+numpy==2.4.6
+pandas==2.3.3
+pyarrow==25.0.1
+scikit-learn==1.9.1
+pydantic==2.12.5
+streamlit==1.64.0
+networkx==3.6.1
+matplotlib==3.11.2
+python-dotenv==1.2.3

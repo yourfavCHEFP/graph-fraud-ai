@@ -17,11 +17,14 @@ venv
 # Development-only data
 data/raw
 data/processed
+# The graph is a training/verification input only; serving reads the
+# precomputed probability payload instead. Excluded so the image stays small
+# and the build needs no `git lfs pull`.
+data/graph
 
-# Keep production artifacts:
-# data/graph/fraud_graph_ready.pt
+# Keep what serving needs (~25 MB):
 # models/registry/model_registry.json
-# models/production/*.pt
+# models/production/*.pt, *.npy, *.parquet
 
 # Development folders
 notebooks

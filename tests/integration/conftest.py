@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.config import Settings
+from src.inference.artifacts import resolve_artifact_paths
 from src.inference.contracts import RegistryDocument
 from tests.integration.artifact_helpers import load_torch_artifact
 
@@ -30,14 +31,7 @@ def registry(registry_json) -> RegistryDocument:
 
 @pytest.fixture(scope="session")
 def artifact_paths(settings, registry) -> dict[str, Path]:
-    checkpoint = settings.model_checkpoint_path or settings.resolve_path(
-        registry.production_model.checkpoint
-    )
-    return {
-        "checkpoint": checkpoint,
-        "graph": settings.graph_path,
-        "node_features": settings.root_dir / "data/graph/node_features.parquet",
-    }
+    return resolve_artifact_paths(settings, registry)
 
 
 @pytest.fixture(scope="session")

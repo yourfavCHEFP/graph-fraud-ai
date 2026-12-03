@@ -7,14 +7,17 @@ Checks performed:
   serving cannot drift onto two names for the same graph;
 - the checkpoint and graph agree: engineered feature dimension, feature-name
   order, normalization shapes, and a chronological, disjoint, transaction-only
-  train/validation/test split.
+  train/validation/test split;
+- the precomputed probabilities describe that same checkpoint and feature
+  contract, with one entry per node, a contiguous transaction block, and a
+  sorted, unique ``node_index -> TransactionID`` mapping that the ``.npy`` and
+  ``.parquet`` copies agree with.
 
 Exit code is non-zero when any check fails, so this can gate CI or a deploy.
 Pass ``--skip-load`` to run only the hash and file checks (no torch loading).
 """
 
 import argparse
-import hashlib
 import json
 import sys
 from itertools import combinations
@@ -31,35 +34,14 @@ from src.features.graph_features import (  # noqa: E402
     build_graph_features,
     get_feature_names,
 )
+from src.inference.artifacts import (  # noqa: E402
+    is_lfs_pointer,
+    resolve_artifact_paths,
+    sha256_file,
+)
 from src.inference.contracts import RegistryDocument  # noqa: E402
 
-LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
-NODE_FEATURES_PATH = Path("data/graph/node_features.parquet")
 GRAPH_ALIAS_GLOB = "fraud_graph_ready*.pt"
-
-
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def is_lfs_pointer(path: Path) -> bool:
-    with path.open("rb") as handle:
-        return handle.read(len(LFS_POINTER_PREFIX)) == LFS_POINTER_PREFIX
-
-
-def artifact_paths(settings: Settings, registry: RegistryDocument) -> dict[str, Path]:
-    checkpoint = settings.model_checkpoint_path
-    if checkpoint is None:
-        checkpoint = settings.resolve_path(registry.production_model.checkpoint)
-    return {
-        "checkpoint": checkpoint,
-        "graph": settings.graph_path,
-        "node_features": settings.root_dir / NODE_FEATURES_PATH,
-    }
 
 
 def check_hashes(registry: RegistryDocument, paths: dict[str, Path]) -> list[str]:
@@ -79,7 +61,7 @@ def check_hashes(registry: RegistryDocument, paths: dict[str, Path]) -> list[str
         if is_lfs_pointer(path):
             failures.append(f"{name}: {path} is an LFS pointer, not content")
             continue
-        actual = f"sha256:{sha256(path)}"
+        actual = f"sha256:{sha256_file(path)}"
         if actual != expected_digest:
             failures.append(f"{name}: hash mismatch ({actual} != {expected_digest})")
     return failures
@@ -99,9 +81,10 @@ def check_single_graph(settings: Settings) -> list[str]:
 
 
 def check_contract(paths: dict[str, Path]) -> list[str]:
+    """The graph and the checkpoint must describe the same feature pipeline."""
     failures = []
 
-    checkpoint = torch.load(paths["checkpoint"], map_location="cpu", weights_only=False)
+    checkpoint = torch.load(paths["checkpoint"], map_location="cpu", weights_only=True)
     graph = torch.load(paths["graph"], map_location="cpu", weights_only=False)
 
     features = build_graph_features(graph)
@@ -150,6 +133,59 @@ def check_contract(paths: dict[str, Path]) -> list[str]:
     return failures
 
 
+def check_probabilities(paths: dict[str, Path]) -> list[str]:
+    """The precomputed payload, its ``.npy``/``.parquet`` copies and the checkpoint."""
+    import numpy as np
+    import pandas as pd
+
+    failures = []
+    payload = torch.load(paths["probabilities"], map_location="cpu", weights_only=True)
+    checkpoint = torch.load(paths["checkpoint"], map_location="cpu", weights_only=True)
+
+    if payload.get("checkpoint_sha256") != f"sha256:{sha256_file(paths['checkpoint'])}":
+        failures.append("probabilities were computed from a different checkpoint")
+
+    if int(payload["input_dim"]) != int(checkpoint["input_dim"]):
+        failures.append("probabilities input_dim differs from the checkpoint")
+
+    if list(payload["feature_names"]) != list(get_feature_names()):
+        failures.append("probabilities feature_names differ from the feature pipeline")
+
+    probabilities = payload["probabilities"]
+    mask = payload["transaction_mask"]
+    ids = payload["transaction_ids"]
+
+    if len(probabilities) != len(mask):
+        failures.append("probabilities and transaction_mask have different lengths")
+        return failures
+
+    if not bool(torch.isfinite(probabilities).all()):
+        failures.append("probabilities contain non-finite values")
+
+    count = int(mask.sum())
+    if not bool(mask[:count].all()) or bool(mask[count:].any()):
+        failures.append("transaction nodes are not a contiguous block at the front")
+    if len(ids) != count:
+        failures.append(f"{len(ids)} transaction ids for {count} transaction nodes")
+    if count and not bool((ids[1:] > ids[:-1]).all()):
+        failures.append("transaction ids are not strictly increasing")
+
+    stored_mask = np.load(paths["transaction_mask"])
+    if not np.array_equal(stored_mask, mask.numpy()):
+        failures.append("transaction_mask.npy differs from the probabilities payload")
+
+    mapping = pd.read_parquet(paths["node_index_map"])
+    if len(mapping) != count:
+        failures.append(f"node_index_map has {len(mapping)} rows for {count} transactions")
+    else:
+        if not np.array_equal(mapping["node_index"].to_numpy(), np.arange(count)):
+            failures.append("node_index_map node_index values are not 0..N-1")
+        if not np.array_equal(mapping["TransactionID"].to_numpy(), ids.numpy()):
+            failures.append("node_index_map TransactionID values differ from the payload")
+
+    return failures
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -161,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = Settings.from_env()
     registry = RegistryDocument.model_validate(json.loads(settings.model_registry_path.read_text()))
-    paths = artifact_paths(settings, registry)
+    paths = resolve_artifact_paths(settings, registry)
 
     print("Graph Fraud AI artifact verification")
     print("=" * 40)
@@ -175,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     failures += check_single_graph(settings)
     if not args.skip_load:
         failures += check_contract(paths)
+        failures += check_probabilities(paths)
 
     if failures:
         print("Artifact verification FAILED:")

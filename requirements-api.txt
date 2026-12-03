@@ -1,15 +1,18 @@
+# Runtime dependencies for the API image, pinned to the versions this
+# project was built and tested against. An unpinned file can resolve a
+# breaking release months later and change served behaviour without any
+# change in this repository.
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.5.1
 torch-geometric==2.5.3
-numpy
-pandas
-scikit-learn
-fastapi
-uvicorn[standard]
-pydantic
-python-dotenv
-requests
-pyyaml
-
-
-
+numpy==2.4.6
+pandas==2.3.3
+# Reads the parquet TransactionID map in scripts/verify_artifacts.py.
+pyarrow==25.0.1
+scikit-learn==1.9.1
+fastapi==0.136.3
+uvicorn[standard]==0.53.0
+pydantic==2.12.5
+python-dotenv==1.2.3
+requests==2.34.2
+pyyaml==6.0.3

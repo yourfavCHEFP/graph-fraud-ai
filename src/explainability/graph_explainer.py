@@ -1,57 +1,39 @@
-"""Phase 15 graph investigation utilities.
+"""Neighbour lookups over the precomputed neighbour matrix.
 
-FIX (mentor review item 11): analyze_transaction_neighborhood() used to
-scan graph.edge_index[0] == transaction_id -- a full pass over EVERY edge
-in the graph, on EVERY prediction request. For a 606K-node graph with
-millions of edges, that's real, avoidable per-request latency and CPU
-work for a lookup that never changes between requests (the graph is
-frozen after startup).
+History: the first version scanned ``graph.edge_index[0] == transaction_id``
+inside every request -- a pass over every edge for a value that never changes.
+That moved to a startup-built dict, and now to an offline matrix shipped in
+``models/production/probabilities.pt``, so serving never loads the graph at
+all (see ``scripts/precompute_probabilities.py``).
 
-build_adjacency_index() now does that scan ONCE, when the graph is
-loaded (see src/inference/predictor.py), producing a plain dict for O(1)
-neighbor lookups per request afterward.
+NOTE ON WHAT THESE IDS REPRESENT: the graph is heterogeneous -- transaction,
+card, email, device and address nodes share one node-ID space per
+``src/graph/pyg_converter.py``. Neighbours are therefore NOT guaranteed to be
+transaction nodes; they may be any adjacent entity node. These are graph node
+indices, not ``TransactionID`` values.
 """
 
-from collections import defaultdict
+import torch
 
 
-def build_adjacency_index(graph, limit=5):
+def build_neighbor_index(edge_index, num_nodes, limit=5):
+    """First ``limit`` neighbours per source node as ``int32``, ``-1`` padded.
+
+    Offline only: this is the one remaining pass over every edge.
     """
-    Builds {source_node_id: [neighbor_ids...]} once, capped at `limit`
-    neighbors per node (matching the UI's five-neighbor display limit --
-    see analyze_transaction_neighborhood's docstring for what these IDs
-    represent).
-    """
-    index = defaultdict(list)
-    sources = graph.edge_index[0].tolist()
-    targets = graph.edge_index[1].tolist()
+    index = torch.full((num_nodes, limit), -1, dtype=torch.int32)
+    filled = torch.zeros(num_nodes, dtype=torch.long)
 
-    for src, dst in zip(sources, targets):
-        if len(index[src]) < limit:
-            index[src].append(dst)
+    for source, target in zip(edge_index[0].tolist(), edge_index[1].tolist()):
+        position = int(filled[source])
+        if position < limit:
+            index[source, position] = target
+            filled[source] = position + 1
 
-    return dict(index)
+    return index
 
 
-def analyze_transaction_neighborhood(adjacency_index, num_nodes, transaction_id, limit=5):
-    """
-    Returns the transaction node's neighbors from the precomputed
-    adjacency index (O(1) dict lookup instead of an O(edges) tensor scan).
-
-    NOTE ON WHAT THESE IDS REPRESENT: this graph is heterogeneous
-    (transaction, card, email, device, and address nodes all share one
-    node-ID space per src/graph/pyg_converter.py). The returned neighbor
-    IDs are NOT guaranteed to be transaction nodes -- they may be any
-    adjacent entity node (e.g. a shared card or device). The node's type
-    can be recovered from its `node_type_id` feature column if needed.
-    """
-    if transaction_id >= num_nodes:
-        raise ValueError("transaction_id outside graph range")
-
-    neighbors = adjacency_index.get(transaction_id, [])[:limit]
-
-    return {
-        "transaction_id": int(transaction_id),
-        "neighbor_count": int(len(neighbors)),
-        "neighbors": [int(x) for x in neighbors],
-    }
+def neighbors_for_node(neighbor_index, node_index, limit=5):
+    """Neighbours stored for ``node_index``, dropping ``-1`` padding."""
+    row = neighbor_index[node_index][:limit].tolist()
+    return [int(node) for node in row if node >= 0]
