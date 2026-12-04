@@ -1,4 +1,4 @@
-.PHONY: format lint test check preprocess-data features graph-pkl node-features graph-features data build-graph verify-artifacts precompute-probabilities
+.PHONY: format lint test check preprocess-data features graph-pkl node-features graph-features data build-graph verify-artifacts precompute-probabilities benchmark
 
 QUALITY_PATHS = src deployment tests scripts
 
@@ -45,6 +45,9 @@ build-graph:
 
 precompute-probabilities:
 	python scripts/precompute_probabilities.py
+
+benchmark:
+	python scripts/benchmark_models.py
 
 verify-artifacts:
 	python scripts/verify_artifacts.py
